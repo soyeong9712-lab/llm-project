@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Omics Copilot - Plots</title>
+
+  <!-- ✅ Plotly CDN (설치 필요 없음) -->
+  <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+
+  <style>
+    :root{
+      /* ✅ 화면에 "한 번에" 더 들어오게 만드는 핵심 변수들 */
+      --page-max: 1100px;
+      --gap: 10px;
+      --pad: 12px;
+
+      --plot-h: 44vh;        /* Plotly 기본 높이 (520px -> vh) */
+      --plot-h-small: 38vh;  /* 작은 높이 */
+
+      --img-max-h: 42vh;     /* PNG 최대 높이 */
+      --table-max-h: 40vh;   /* 테이블 최대 높이 */
+
+      --radius: 10px;
+      --border: 1px solid #ddd;
+      --muted: #666;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      margin: 10px;
+      background: #fff;
+    }
+
+    .container{
+      max-width: var(--page-max);
+      margin: 0 auto;
+    }
+
+    .row { display: flex; gap: var(--gap); flex-wrap: wrap; align-items: center; }
+    .card {
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: var(--pad);
+      margin: 10px 0;
+      background: #fff;
+    }
+
+    .muted { color: var(--muted); font-size: 13px; }
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #111;
+      color:#fff;
+      cursor:pointer;
+      height: 36px;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-ghost{
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #bbb;
+      background: #fff;
+      color:#111;
+      cursor:pointer;
+      height: 36px;
+    }
+
+    .input { padding: 7px 10px; border:1px solid #ccc; border-radius: 8px; height: 36px; }
+
+    /* ✅ 이미지가 "너무 커서 잘리는" 문제 해결 */
+    img {
+      width: 100%;
+      max-height: var(--img-max-h);
+      object-fit: contain;        /* 핵심 */
+      border-radius: var(--radius);
+      border: 1px solid #eee;
+      background: #fafafa;
+    }
+
+    pre {
+      background:#0b1020;
+      color:#d6e7ff;
+      padding:10px;
+      border-radius: var(--radius);
+      overflow:auto;
+      max-height: 28vh;           /* 너무 길면 한 화면 깨짐 방지 */
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #eee; padding: 7px; font-size: 12px; text-align: left; }
+    th { background: #fafafa; position: sticky; top: 0; }
+
+    .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+    @media (max-width: 900px){ .grid2{ grid-template-columns: 1fr; } }
+
+    /* ✅ Plotly 컨테이너: vh 기반으로 자동 반응 */
+    .plotbox{
+      width: 100%;
+      height: var(--plot-h);
+      min-height: 260px;          /* 너무 작아지는 것 방지 */
+    }
+    .plotbox.small{
+      height: var(--plot-h-small);
+      min-height: 240px;
+    }
+
+    /* ✅ 테이블 영역도 vh로 제한 */
+    .tablewrap{
+      max-height: var(--table-max-h);
+      overflow: auto;
+      border: 1px solid #f0f0f0;
+      border-radius: var(--radius);
+    }
+
+    /* ✅ 접기/펼치기 UI (한 화면에 보기 좋게) */
+    details{
+      border: var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      margin: 10px 0;
+      background: #fff;
+    }
+    details > summary{
+      cursor: pointer;
+      font-weight: 700;
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker{ display:none; }
+    .summary-sub{
+      font-weight: 400;
+      color: var(--muted);
+      font-size: 12px;
+      margin-left: 6px;
+    }
+
+    /* ✅ compact 모드 */
+    body.compact{
+      margin: 6px;
+    }
+    body.compact :root{}
+    body.compact .card{ padding: 10px; margin: 8px 0; }
+    body.compact .muted{ font-size: 12px; }
+    body.compact pre{ max-height: 22vh; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="row" style="justify-content:space-between; align-items:flex-end;">
+      <div>
+        <h2 style="margin:0;">🧬 Public Omics Finder Copilot - Plots</h2>
+        <p class="muted" style="margin:6px 0 0;">파일 업로드 → interpret-plus-plots 호출 → 결과(이미지/표/PCA/요약) 확인</p>
+      </div>
+      <div class="row">
+        <button id="compactBtn" class="btn-ghost" title="한 화면에 더 들어오게 줄여보기">Compact: OFF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <label>file_a: <input id="fileA" type="file" class="input"></label>
+        <label>file_b: <input id="fileB" type="file" class="input"></label>
+        <label>platform_file(선택): <input id="platformFile" type="file" class="input"></label>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <label>pca_mode:
+          <select id="pcaMode" class="input">
+            <option value="separate">separate</option>
+            <option value="combined">combined</option>
+          </select>
+        </label>
+
+        <label>heatmap_top_k:
+          <input id="heatTopK" type="number" class="input" value="30" min="5" max="200">
+        </label>
+
+        <label>top_var_n:
+          <input id="topVarN" type="number" class="input" value="500" min="50" max="5000">
+        </label>
+
+        <label>min_common_genes:
+          <input id="minCommon" type="number" class="input" value="200" min="50" max="5000">
+        </label>
+
+        <button id="runBtn" class="btn">Run</button>
+        <span id="status" class="muted"></span>
+      </div>
+    </div>
+
+    <div id="resultArea" style="display:none;">
+
+      <!-- ✅ 접기/펼치기: 요약은 펼쳐두는 게 보통 편함 -->
+      <details open>
+        <summary>1) LLM 해석 요약 <span class="summary-sub">summary / credibility</span></summary>
+        <div style="margin-top:10px;">
+          <div><b>summary</b></div>
+          <div id="sumText" style="margin-bottom:10px;"></div>
+          <div><b>credibility</b></div>
+          <div id="credText"></div>
+        </div>
+      </details>
+
+      <!-- ✅ PCA/Volcano는 한 화면에 같이 보이게 2열 배치 -->
+      <details open>
+        <summary>2) PCA + 2-1) Volcano (viz_data 기반) <span class="summary-sub">Plotly</span></summary>
+        <div class="grid2" style="margin-top:10px;">
+          <div class="card" style="margin:0;">
+            <h3 style="margin:0 0 8px;">2) PCA Scatter</h3>
+            <div id="pcaPlot" class="plotbox"></div>
+            <p class="muted" style="margin:6px 0 0;">※ Plotly CDN만 사용 (설치 필요 없음)</p>
+          </div>
+          <div class="card" style="margin:0;">
+            <h3 style="margin:0 0 8px;">2-1) Volcano Plot</h3>
+            <div id="volcanoPlot" class="plotbox"></div>
+            <p class="muted" style="margin:6px 0 0;">x=log2FC, y=-log10(q). (q가 없으면 p로 대체)</p>
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>3) Top Differential Genes Table (viz_data 기반) <span class="summary-sub">스크롤 테이블</span></summary>
+        <div style="margin-top:10px;">
+          <div class="tablewrap">
+            <table id="diffTable"></table>
+          </div>
+          <p class="muted" style="margin:6px 0 0;">PPT용이면 상위 10~15개만 캡처/정리 추천</p>
+        </div>
+      </details>
+
+      <!-- ✅ PNG들도 2열로 묶어서 한 화면에 보기 좋게 -->
+      <details open>
+        <summary>4) Server PNG (plots) <span class="summary-sub">이미지 자동 축소</span></summary>
+        <div class="grid2" style="margin-top:10px;">
+          <div class="card" style="margin:0;">
+            <h4 style="margin:0 0 8px;">PCA PNG</h4>
+            <img id="imgPca" alt="pca png" />
+          </div>
+          <div class="card" style="margin:0;">
+            <h4 style="margin:0 0 8px;">Gene Mean Correlation PNG</h4>
+            <img id="imgCorr" alt="corr png" />
+          </div>
+        </div>
+
+        <div class="grid2" style="margin-top:10px;">
+          <div class="card" style="margin:0;">
+            <h4 style="margin:0 0 8px;">Top Diff Heatmap PNG</h4>
+            <img id="imgHeat" alt="heatmap png" />
+          </div>
+          <div class="card" style="margin:0;">
+            <h4 style="margin:0 0 8px;">Volcano PNG</h4>
+            <img id="imgVolcano" alt="volcano png" />
+          </div>
+        </div>
+      </details>
+
+      <details>
+        <summary>5) MoA / LLM Raw <span class="summary-sub">JSON</span></summary>
+        <div style="margin-top:10px;">
+          <h4 style="margin:0 0 6px;">MoA hypothesis (rule-based)</h4>
+          <pre id="moaPre"></pre>
+          <h4 style="margin:10px 0 6px;">Mechanism insights (LLM)</h4>
+          <pre id="miPre"></pre>
+        </div>
+      </details>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function setStatus(msg){ $("status").textContent = msg || ""; }
+
+    function b64ToImg(imgEl, b64){
+      if(!b64){ imgEl.removeAttribute("src"); return; }
+      imgEl.src = "data:image/png;base64," + b64;
+    }
+
+    function renderDiffTable(rows){
+      const table = $("diffTable");
+      const cols = ["gene","direction","log2_fold_change","effect_size_d","p_value","q_value","mean_a","mean_b","n_a","n_b"];
+      table.innerHTML = "";
+
+      const thead = document.createElement("thead");
+      const trh = document.createElement("tr");
+      cols.forEach(c => {
+        const th = document.createElement("th");
+        th.textContent = c;
+        trh.appendChild(th);
+      });
+      thead.appendChild(trh);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      (rows || []).forEach(r => {
+        const tr = document.createElement("tr");
+        cols.forEach(c => {
+          const td = document.createElement("td");
+          const v = r?.[c];
+          td.textContent = (v === null || v === undefined) ? "" : String(v);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+    }
+
+    function plotPcaFromViz(viz){
+      const div = $("pcaPlot");
+      if(!viz || !viz.pca){ div.innerHTML = "<p class='muted'>pca 데이터 없음</p>"; return; }
+
+      const pca = viz.pca;
+
+      if(pca.mode === "combined"){
+        const pts = pca.points || [];
+        const A = pts.filter(p => p.group === "A");
+        const B = pts.filter(p => p.group === "B");
+
+        const evr = pca.explained_variance_ratio || [];
+        const pc1 = evr[0] ?? 0, pc2 = evr[1] ?? 0;
+        const title = `PCA Combined (PC1 ${(pc1*100).toFixed(1)}%, PC2 ${(pc2*100).toFixed(1)}%)`;
+
+        Plotly.newPlot(div, [
+          { type:"scatter", mode:"markers", name:"A",
+            x: A.map(p=>p.pc1), y: A.map(p=>p.pc2),
+            text: A.map(p=>p.sample),
+            hovertemplate:"sample=%{text}<br>PC1=%{x:.3f}<br>PC2=%{y:.3f}<extra></extra>"
+          },
+          { type:"scatter", mode:"markers", name:"B",
+            x: B.map(p=>p.pc1), y: B.map(p=>p.pc2),
+            text: B.map(p=>p.sample),
+            hovertemplate:"sample=%{text}<br>PC1=%{x:.3f}<br>PC2=%{y:.3f}<extra></extra>"
+          }
+        ], {
+          title,
+          autosize: true,
+          margin:{l:55,r:20,t:40,b:45},
+          xaxis:{ title:"PC1" },
+          yaxis:{ title:"PC2" }
+        }, {responsive:true});
+
+      } else {
+        const a = pca.a?.points || [];
+        const b = pca.b?.points || [];
+
+        const divHtml = `
+          <div class="grid2">
+            <div><div id="pcaA" class="plotbox small"></div></div>
+            <div><div id="pcaB" class="plotbox small"></div></div>
+          </div>`;
+        div.innerHTML = divHtml;
+
+        Plotly.newPlot("pcaA", [{
+          type:"scatter", mode:"markers", name:"A",
+          x: a.map(p=>p.pc1), y: a.map(p=>p.pc2),
+          text: a.map(p=>p.sample),
+          hovertemplate:"sample=%{text}<br>PC1=%{x:.3f}<br>PC2=%{y:.3f}<extra></extra>"
+        }], {
+          title:"PCA A",
+          autosize:true,
+          margin:{l:55,r:10,t:40,b:45},
+          xaxis:{title:"PC1"}, yaxis:{title:"PC2"}
+        }, {responsive:true});
+
+        Plotly.newPlot("pcaB", [{
+          type:"scatter", mode:"markers", name:"B",
+          x: b.map(p=>p.pc1), y: b.map(p=>p.pc2),
+          text: b.map(p=>p.sample),
+          hovertemplate:"sample=%{text}<br>PC1=%{x:.3f}<br>PC2=%{y:.3f}<extra></extra>"
+        }], {
+          title:"PCA B",
+          autosize:true,
+          margin:{l:55,r:10,t:40,b:45},
+          xaxis:{title:"PC1"}, yaxis:{title:"PC2"}
+        }, {responsive:true});
+      }
+    }
+
+    function plotVolcanoFromRows(rows){
+      const div = $("volcanoPlot");
+      if(!rows || rows.length === 0){
+        div.innerHTML = "<p class='muted'>diff rows 없음</p>";
+        return;
+      }
+
+      const x = [];
+      const y = [];
+      const text = [];
+
+      for(const r of rows){
+        const fc = Number(r.log2_fold_change);
+        const qv = (r.q_value !== null && r.q_value !== undefined) ? Number(r.q_value) : null;
+        const pv = (r.p_value !== null && r.p_value !== undefined) ? Number(r.p_value) : null;
+
+        const v = (qv !== null && !Number.isNaN(qv)) ? qv : pv;
+        if(Number.isNaN(fc) || v === null || Number.isNaN(v)) continue;
+
+        const yy = -Math.log10(Math.max(v, 1e-300));
+        x.push(fc);
+        y.push(yy);
+        text.push(`${r.gene} (${r.direction})`);
+      }
+
+      Plotly.newPlot(div, [{
+        type:"scatter",
+        mode:"markers",
+        x, y, text,
+        hovertemplate:"%{text}<br>log2FC=%{x:.3f}<br>-log10=%{y:.3f}<extra></extra>"
+      }], {
+        title: "Volcano (log2FC vs -log10(q or p))",
+        autosize:true,
+        margin:{l:55,r:20,t:40,b:45},
+        xaxis:{ title:"log2 fold change (A vs B)" },
+        yaxis:{ title:"-log10(q or p)" }
+      }, {responsive:true});
+    }
+
+    async function run(){
+      const fa = $("fileA").files?.[0];
+      const fb = $("fileB").files?.[0];
+      const pf = $("platformFile").files?.[0] || null;
+
+      if(!fa || !fb){
+        alert("file_a, file_b를 선택하세요.");
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("file_a", fa);
+      fd.append("file_b", fb);
+      if(pf) fd.append("platform_file", pf);
+
+      const params = new URLSearchParams({
+        target_gene_id: "symbol",
+        species: "human",
+        force_log2: "false",
+        log2_eps: "1",
+        min_common_genes: $("minCommon").value || "200",
+        top_var_n: $("topVarN").value || "500",
+        heatmap_top_k: $("heatTopK").value || "30",
+        pca_mode: $("pcaMode").value || "separate",
+        remove_mt: "true",
+        remove_ribo: "true",
+        remove_housekeeping: "true",
+      });
+
+      $("runBtn").disabled = true;
+      setStatus("running...");
+
+      try{
+        const res = await fetch(`/interpret-plus-plots?${params.toString()}`, { method:"POST", body: fd });
+        if(!res.ok){
+          const t = await res.text();
+          throw new Error(`API ${res.status}: ${t}`);
+        }
+        const data = await res.json();
+
+        $("resultArea").style.display = "block";
+
+        $("sumText").textContent = data?.interpretation?.summary || "";
+        $("credText").textContent = data?.interpretation?.credibility_assessment || "";
+
+        const viz = data?.viz_data || null;
+        plotPcaFromViz(viz);
+
+        const up = (data?.moa_analysis?.differential_genes?.up_in_a || []).map(r => ({
+          gene: r.gene,
+          direction: "up_in_a",
+          log2_fold_change: r.log2_fold_change,
+          effect_size_d: r.effect_size_d,
+          p_value: r.p_value,
+          q_value: r.q_value,
+          mean_a: r.mean_a,
+          mean_b: r.mean_b,
+          n_a: r.n_a,
+          n_b: r.n_b
+        }));
+        const down = (data?.moa_analysis?.differential_genes?.down_in_a || []).map(r => ({
+          gene: r.gene,
+          direction: "down_in_a",
+          log2_fold_change: r.log2_fold_change,
+          effect_size_d: r.effect_size_d,
+          p_value: r.p_value,
+          q_value: r.q_value,
+          mean_a: r.mean_a,
+          mean_b: r.mean_b,
+          n_a: r.n_a,
+          n_b: r.n_b
+        }));
+
+        const rows = [...up, ...down];
+        renderDiffTable(rows);
+        plotVolcanoFromRows(rows);
+
+        b64ToImg($("imgPca"), data?.plots?.pca_scatter_png_b64);
+        b64ToImg($("imgCorr"), data?.plots?.gene_mean_correlation_png_b64);
+        b64ToImg($("imgHeat"), data?.plots?.top_diff_heatmap_png_b64);
+        b64ToImg($("imgVolcano"), data?.plots?.volcano_png_b64);
+
+        $("moaPre").textContent = JSON.stringify(data?.moa_analysis?.moa_hypothesis || {}, null, 2);
+        $("miPre").textContent = JSON.stringify(data?.interpretation?.mechanism_insights || [], null, 2);
+
+        setStatus("done ✅");
+
+        // ✅ Plotly가 "responsive"여도, details 열림/닫힘이나 이미지 로딩 후 깨질 수 있어서 리사이즈 한번 더
+        setTimeout(() => {
+          try{
+            Plotly.Plots.resize($("pcaPlot"));
+            Plotly.Plots.resize($("volcanoPlot"));
+            const a = document.getElementById("pcaA");
+            const b = document.getElementById("pcaB");
+            if(a) Plotly.Plots.resize(a);
+            if(b) Plotly.Plots.resize(b);
+          }catch(e){}
+        }, 200);
+
+      } catch(e){
+        console.error(e);
+        alert(String(e));
+        setStatus("error ❌");
+      } finally {
+        $("runBtn").disabled = false;
+      }
+    }
+
+    $("runBtn").addEventListener("click", run);
+
+    // ✅ Compact 토글
+    $("compactBtn").addEventListener("click", () => {
+      const isOn = document.body.classList.toggle("compact");
+      $("compactBtn").textContent = isOn ? "Compact: ON" : "Compact: OFF";
+
+      // plotly 리사이즈
+      setTimeout(() => {
+        try{
+          Plotly.Plots.resize($("pcaPlot"));
+          Plotly.Plots.resize($("volcanoPlot"));
+          const a = document.getElementById("pcaA");
+          const b = document.getElementById("pcaB");
+          if(a) Plotly.Plots.resize(a);
+          if(b) Plotly.Plots.resize(b);
+        }catch(e){}
+      }, 120);
+    });
+  </script>
+</body>
+</html>
